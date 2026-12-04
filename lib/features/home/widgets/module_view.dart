@@ -45,7 +45,7 @@ import 'package:sixam_mart/util/dimensions.dart';
 import 'package:sixam_mart/util/styles.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../common/widgets/wallet_card.dart';
+import '../../../common/widgets/points_card.dart';
 import '../../../util/app_constants.dart';
 import '../../profile/controllers/profile_controller.dart';
 import 'module_page_last.dart';
@@ -420,15 +420,15 @@ class _ModuleViewState extends State<ModuleView> {
 
                 GetBuilder<ProfileController>(
                   builder: (profileController) {
-                    final balance =
-                        profileController.userInfoModel?.walletBalance ?? 0;
+                    // Noor points card (the wallet, electronic money, is no longer shown here).
+                    final user = profileController.userInfoModel;
 
                     return Column(mainAxisSize: MainAxisSize.min, children: [
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                        child: WalletCard(
-                          title: "Wallet",
-                          balance: "$balance",
+                        child: PointsCard(
+                          fallbackPoints: (user?.loyaltyPoint ?? 0).toInt(),
+                          refCode: user?.refCode,
                         ),
                       ),
                       // Curved line separating the wallet card from the services (as in Toubapay).
