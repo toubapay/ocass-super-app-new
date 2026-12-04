@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:sixam_mart/common/widgets/not_logged_in_screen.dart';
 import 'package:sixam_mart/common/widgets/wallet_action_icon.dart';
+import 'package:sixam_mart/features/service_pay/service_pay.dart';
 import 'package:sixam_mart/features/airtime/controllers/airtime_controller.dart';
 import 'package:sixam_mart/features/airtime/domain/models/airtime_model.dart';
 import 'package:sixam_mart/features/airtime/screens/airtime_success_screen.dart';
@@ -820,7 +821,7 @@ class _AirtimeScreenStepperState extends State<AirtimeScreenStepper> {
                   const SizedBox(height: 24),
 
                   // Wallet Balance Card
-                  _buildWalletBalanceCard(),
+                  ServicePay.walletOn ? _buildWalletBalanceCard() : _directPayNote(),
                   const SizedBox(height: 24),
 
                   // Toggle between plans and custom
@@ -950,6 +951,17 @@ class _AirtimeScreenStepperState extends State<AirtimeScreenStepper> {
       ),
     );
   }
+
+  Widget _directPayNote() => Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: const Color(0xFF0F5A3C).withOpacity(0.08), borderRadius: BorderRadius.circular(16)),
+        child: const Row(children: [
+          Icon(Icons.verified_user_rounded, color: Color(0xFF0F5A3C)),
+          SizedBox(width: 10),
+          Expanded(child: Text('Paiement direct par Wave, Orange Money ou carte.', style: TextStyle(fontWeight: FontWeight.w600))),
+        ]),
+      );
 
   Widget _buildWalletBalanceCard() {
     final ScrollController cardScrollController = ScrollController();

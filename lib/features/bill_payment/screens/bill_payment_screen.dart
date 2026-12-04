@@ -1,3 +1,4 @@
+import 'package:sixam_mart/features/service_pay/service_pay.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:get/get.dart';
@@ -188,6 +189,10 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
+                          if (!ServicePay.walletOn)
+                            const Text('Paiement direct par Wave, Orange Money ou carte.',
+                                style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14))
+                          else ...[
                           Text('wallet_balance'.tr,
                               style: TextStyle(
                                   color: Colors.white70, fontSize: 12)),
@@ -202,10 +207,11 @@ class _BillPaymentScreenState extends State<BillPaymentScreen>
                                   fontSize: 22),
                             );
                           }),
+                          ],
                         ],
                       ),
                     ),
-                    if (Get.find<SplashController>()
+                    if (ServicePay.walletOn && Get.find<SplashController>()
                             .configModel
                             ?.addFundStatus ==
                         true)

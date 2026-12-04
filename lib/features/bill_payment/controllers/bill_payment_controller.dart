@@ -1,3 +1,4 @@
+import 'package:sixam_mart/features/service_pay/service_pay.dart';
 import 'package:get/get.dart';
 import 'package:sixam_mart/features/bill_payment/domain/models/bill_payment_model.dart';
 import 'package:sixam_mart/features/bill_payment/domain/models/bill_payment_history_model.dart';
@@ -265,7 +266,7 @@ class BillPaymentController extends GetxController {
     final double myProviderFee = calcProviderFee(amountDouble);
     double walletBalance = Get.find<ProfileController>().userInfoModel?.walletBalance ?? 0.0;
 
-    if ((amountDouble + myCommission + myProviderFee) > walletBalance) {
+    if (ServicePay.walletOn && (amountDouble + myCommission + myProviderFee) > walletBalance) {
       showCustomSnackBar('Insufficient wallet balance to pay this bill.');
       return;
     }
@@ -286,6 +287,26 @@ class BillPaymentController extends GetxController {
           return;
         }
       }
+    }
+
+    // Wallet switched off: paid directly with Wave / Orange Money.
+    if (!ServicePay.walletOn) {
+      _isLoading = true;
+      update();
+      try {
+        await ServicePay.start(type: 'bill', body: {
+          'amount': amountDouble,
+          'account_number': _accountNumber.trim(),
+          'product_id': _selectedProvider!.code,
+          'country_code': _selectedCountry?.code ?? _selectedProvider!.countryCode,
+          if (_verifiedInvoice?.invoiceNumber != null) 'invoice_number': _verifiedInvoice!.invoiceNumber,
+        });
+      } catch (e) {
+        showCustomSnackBar("Le paiement n'a pas pu démarrer. Réessaie.");
+      }
+      _isLoading = false;
+      update();
+      return;
     }
 
     _isLoading = true;
