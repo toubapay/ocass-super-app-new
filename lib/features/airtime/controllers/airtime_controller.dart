@@ -7,6 +7,7 @@ import 'package:sixam_mart/features/airtime/domain/models/airtime_model.dart';
 import 'package:sixam_mart/features/airtime/domain/repositories/airtime_repository.dart';
 import 'package:sixam_mart/features/profile/controllers/profile_controller.dart';
 import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
+import 'package:sixam_mart/features/service_pay/service_pay.dart';
 
 class AirtimeController extends GetxController {
   final AirtimeRepository _repository = AirtimeRepository();
@@ -194,6 +195,29 @@ class AirtimeController extends GetxController {
 
   Future<void> sendAirtime() async {
     if (!canSend) return;
+
+    // Wallet switched off: paid directly with Wave / Orange Money.
+    if (!ServicePay.walletOn) {
+      final amount = double.tryParse(effectiveAmount) ?? 0;
+      if (amount < 100) {
+        showCustomSnackBar('Montant minimum : 100 FCFA');
+        return;
+      }
+      _isLoading = true;
+      update();
+      try {
+        await ServicePay.start(type: 'airtime', body: {
+          'phone': effectivePhone.length > 9 ? effectivePhone.substring(effectivePhone.length - 9) : effectivePhone,
+          'amount': amount,
+          'operator': _selectedOperator!.code,
+        });
+      } catch (e) {
+        showCustomSnackBar("Le paiement n'a pas pu démarrer. Réessaie.");
+      }
+      _isLoading = false;
+      update();
+      return;
+    }
 
     double amountDouble = double.tryParse(effectiveAmount) ?? 0.0;
     double walletBalance =
