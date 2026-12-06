@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -64,7 +65,7 @@ class _TrackingMapWidgetState extends State<TrackingMapWidget> {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(Dimensions.radiusLarge),
-            child: GoogleMap(
+            child: NoorGoogleMap(
               mapType: MapType.normal,
               initialCameraPosition: CameraPosition(target: LatLng(
                 double.parse(widget.track!.deliveryAddress!.latitude!), double.parse(widget.track!.deliveryAddress!.longitude!),

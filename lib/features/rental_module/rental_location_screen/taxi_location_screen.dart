@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
@@ -123,7 +124,7 @@ class _TaxiLocationScreenState extends State<TaxiLocationScreen> {
               ? taxiLocationController.isFormSelected ? 'set_pickup_location'.tr : 'set_destination_location'.tr
               : 'location'.tr),
           body: Stack(children: [
-            GoogleMap(
+            NoorGoogleMap(
               mapType: MapType.normal,
               markers: taxiLocationController.markers,
               polylines: Set<Polyline>.of(taxiLocationController.polyLines.values),

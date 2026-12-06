@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
@@ -238,7 +239,7 @@ class _PickMapScreenState extends State<PickMapScreen>
             borderRadius: BorderRadius.circular(Dimensions.radiusExtraLarge),
             child: Stack(
               children: [
-                GoogleMap(
+                NoorGoogleMap(
                   initialCameraPosition: CameraPosition(
                     target: widget.fromAddAddress
                         ? LatLng(locationController.position.latitude,
@@ -535,7 +536,7 @@ class _PickMapScreenState extends State<PickMapScreen>
     return Stack(
       children: [
         // Background Map
-        GoogleMap(
+        NoorGoogleMap(
           initialCameraPosition: CameraPosition(
             target: widget.fromAddAddress
                 ? LatLng(locationController.position.latitude,

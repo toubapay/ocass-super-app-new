@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -279,7 +280,7 @@ class _RideScreenState extends State<RideScreen> with SingleTickerProviderStateM
           body: Column(children: [
             Expanded(
               child: Stack(children: [
-                GoogleMap(
+                NoorGoogleMap(
                   initialCameraPosition: CameraPosition(target: c.pickup!.latLng, zoom: 16),
                   myLocationEnabled: false,
                   zoomControlsEnabled: false,

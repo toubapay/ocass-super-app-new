@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -730,7 +731,7 @@ class _VoyageTripScreenState extends State<VoyageTripScreen> {
       borderRadius: BorderRadius.circular(14),
       child: SizedBox(
         height: 220,
-        child: GoogleMap(
+        child: NoorGoogleMap(
           initialCameraPosition: CameraPosition(target: center, zoom: car != null ? 11 : 9),
           markers: markers,
           polylines: {
