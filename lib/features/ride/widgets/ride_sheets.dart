@@ -137,6 +137,9 @@ class RideSheet extends StatelessWidget {
       case RideStep.history:
         body = _HistorySheet(c: c);
         break;
+      case RideStep.detail:
+        body = c.detail == null ? const SizedBox() : _DetailSheet(c: c, trip: c.detail!);
+        break;
       default:
         body = _HomeSheet(c: c, onSearchPickup: onSearchPickup, onSearchDestination: onSearchDestination);
     }
@@ -793,7 +796,9 @@ class _HistorySheet extends StatelessWidget {
         ...c.history.map((t) {
           final when = t.createdAt;
           final date = when == null ? '' : '${when.day.toString().padLeft(2, '0')}/${when.month.toString().padLeft(2, '0')} ${when.hour.toString().padLeft(2, '0')}:${when.minute.toString().padLeft(2, '0')}';
-          return Container(
+          return InkWell(
+            onTap: () => c.openHistoryTrip(t),
+            child: Container(
             padding: const EdgeInsets.symmetric(vertical: 10),
             decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFE5E5EA)))),
             child: Row(children: [
@@ -805,9 +810,162 @@ class _HistorySheet extends StatelessWidget {
                 ]),
               ),
               Text(_money(t.fare), style: robotoBold),
+              const Icon(Icons.chevron_right, color: Colors.black38),
             ]),
+          ),
           );
         }),
+    ]);
+  }
+}
+
+/// A past ride from "Mes courses": route, times, driver, fare and rating.
+class _DetailSheet extends StatefulWidget {
+  final RideController c;
+  final RideTrip trip;
+  const _DetailSheet({required this.c, required this.trip});
+
+  @override
+  State<_DetailSheet> createState() => _DetailSheetState();
+}
+
+class _DetailSheetState extends State<_DetailSheet> {
+  int _stars = 0;
+  final _comment = TextEditingController();
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  static const _status = {'completed': 'Terminée', 'cancelled': 'Annulée', 'no_driver': 'Aucun chauffeur'};
+  static const _by = {'rider': 'par toi', 'driver': 'par le chauffeur', 'admin': 'par le service client'};
+  static const _days = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
+  static const _months = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+
+  String _hm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
+
+  Widget _fact(String label, String value, {bool bold = false}) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: robotoRegular.copyWith(color: Colors.black54)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(value, textAlign: TextAlign.right, style: bold ? robotoBold : robotoRegular)),
+        ]),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final t = widget.trip;
+    final c = widget.c;
+    final d = t.driver;
+    final when = t.createdAt;
+    final completed = t.status == 'completed';
+    final statusColor = completed ? const Color(0xFF146C3A) : const Color(0xFFA32020);
+    final steps = <(String, DateTime?)>[
+      ('Demandée', t.createdAt),
+      ('Acceptée', t.acceptedAt),
+      ('Chauffeur arrivé', t.arrivedAt),
+      ('Départ', t.startedAt),
+      ('Arrivée', t.completedAt),
+      ('Annulée', t.cancelledAt),
+    ].where((e) => e.$2 != null).toList();
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(children: [
+        Expanded(
+          child: Text(when == null ? t.reference : '${_days[when.weekday - 1]} ${when.day} ${_months[when.month - 1]}',
+              style: robotoBold.copyWith(fontSize: 20)),
+        ),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(color: statusColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(999)),
+          child: Text(_status[t.status] ?? t.status, style: robotoBold.copyWith(color: statusColor, fontSize: 13)),
+        ),
+      ]),
+      const SizedBox(height: 10),
+      Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: const Color(0xFFF2F2F5), borderRadius: BorderRadius.circular(14)),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.circle, size: 12, color: Color(0xFF1FA347)),
+            const SizedBox(width: 10),
+            Expanded(child: Text(t.pickup?.address.isNotEmpty == true ? t.pickup!.address : 'Point sur la carte', style: robotoRegular)),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            const Icon(Icons.square, size: 12, color: Color(0xFFD32F2F)),
+            const SizedBox(width: 10),
+            Expanded(child: Text(t.destination?.address.isNotEmpty == true ? t.destination!.address : 'Point sur la carte', style: robotoBold)),
+          ]),
+        ]),
+      ),
+      const SizedBox(height: 6),
+      _fact('Montant', '${_money(t.fare)} · ${t.paymentMethod == 'wallet' ? 'Portefeuille' : 'Espèces'}', bold: true),
+      if (t.waitingFee > 0) _fact('Dont attente', _money(t.waitingFee)),
+      if (t.cancellationFee > 0) _fact('Frais d’annulation', _money(t.cancellationFee)),
+      if (t.category != null) _fact('Catégorie', t.category!.name),
+      if (t.distanceKm > 0) _fact('Distance', '${t.distanceKm.toStringAsFixed(1).replaceAll('.', ',')} km${t.durationMin > 0 ? ' · ${t.durationMin} min' : ''}'),
+      if (d != null) _fact('Chauffeur', '${d.name}${d.rating > 0 ? ' · ★ ${d.rating.toStringAsFixed(1)}' : ''}'),
+      if (d != null && (d.vehicle.isNotEmpty || d.plate.isNotEmpty))
+        _fact('Véhicule', [d.vehicle, d.color, d.plate].where((e) => e.isNotEmpty).join(' · ')),
+      if (t.status == 'cancelled' && _by[t.cancelledBy] != null) _fact('Annulée', _by[t.cancelledBy]!),
+      _fact('Référence', t.reference),
+      if (steps.isNotEmpty) ...[
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: const Color(0xFFF6F7F6), borderRadius: BorderRadius.circular(14)),
+          child: Column(children: [
+            for (final s in steps)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(children: [Expanded(child: Text(s.$1, style: robotoRegular)), Text(_hm(s.$2!), style: robotoBold)]),
+              ),
+          ]),
+        ),
+      ],
+      if (completed) ...[
+        const SizedBox(height: 12),
+        if (t.riderRating != null)
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Ta note : ${'★' * t.riderRating!}${'☆' * (5 - t.riderRating!)}', style: robotoBold.copyWith(color: const Color(0xFFF5B301))),
+            if ((t.riderComment ?? '').isNotEmpty)
+              Text('« ${t.riderComment} »', style: robotoRegular.copyWith(color: Colors.black54, fontStyle: FontStyle.italic)),
+          ])
+        else ...[
+          Text('Note ton chauffeur', style: robotoRegular.copyWith(color: Colors.black54)),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            for (var n = 1; n <= 5; n++)
+              IconButton(
+                onPressed: () => setState(() => _stars = n),
+                icon: Icon(n <= _stars ? Icons.star_rounded : Icons.star_outline_rounded, size: 34, color: const Color(0xFFF5B301)),
+              ),
+          ]),
+          if (_stars > 0) ...[
+            TextField(
+              controller: _comment,
+              maxLength: 300,
+              maxLines: 2,
+              decoration: InputDecoration(hintText: 'Un commentaire ? (facultatif)', border: OutlineInputBorder(borderRadius: BorderRadius.circular(12))),
+            ),
+            ElevatedButton(
+              onPressed: c.busy ? null : () => c.rateDetail(_stars, _comment.text.trim()),
+              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1C1C1E), foregroundColor: Colors.white, minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+              child: const Text('Envoyer ma note'),
+            ),
+          ],
+        ],
+      ],
+      if (t.destination != null) ...[
+        const SizedBox(height: 12),
+        OutlinedButton(
+          onPressed: c.rideAgain,
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+          child: const Text('Refaire cette course'),
+        ),
+      ],
     ]);
   }
 }

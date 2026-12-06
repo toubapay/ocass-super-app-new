@@ -108,6 +108,8 @@ class _RideScreenState extends State<RideScreen> with SingleTickerProviderStateM
       case RideStep.ride:
         // Reframe on a new stage, not on every move of the car.
         return 'ride|${t?.id}|${t?.status}|${t?.driver?.latLng != null}';
+      case RideStep.detail:
+        return 'detail|${_c.detail?.id}';
       default:
         return _framed;
     }
@@ -119,7 +121,7 @@ class _RideScreenState extends State<RideScreen> with SingleTickerProviderStateM
     final key = _frameKey();
     if (key == _framed) return;
     _framed = key;
-    final t = _c.trip;
+    final t = _c.step == RideStep.detail ? _c.detail : _c.trip;
     List<LatLng> pts;
     if (_c.step == RideStep.home) {
       pts = [if (_c.pickup != null) _c.pickup!.latLng];
@@ -175,6 +177,14 @@ class _RideScreenState extends State<RideScreen> with SingleTickerProviderStateM
           Marker(markerId: MarkerId('car$i'), position: car.position, icon: free, rotation: car.heading, flat: true, anchor: const Offset(0.5, 0.5), zIndexInt: 1),
     };
     if (_picking) return carMarkers;
+    if (_c.step == RideStep.detail) {
+      final d = _c.detail;
+      return {
+        if (d?.pickup != null) Marker(markerId: const MarkerId('pickup'), position: d!.pickup!.latLng, icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueGreen)),
+        if (d?.destination != null)
+          Marker(markerId: const MarkerId('destination'), position: d!.destination!.latLng, icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueRed)),
+      };
+    }
     final t = _c.step == RideStep.ride ? _c.trip : null;
     final coming = t?.status == 'accepted' || t?.status == 'arrived';
     final from = t?.pickup ?? _c.pickup;
@@ -215,7 +225,9 @@ class _RideScreenState extends State<RideScreen> with SingleTickerProviderStateM
     if (_picking) return {};
     final t = _c.trip;
     String? encoded;
-    if (_c.step == RideStep.ride) {
+    if (_c.step == RideStep.detail) {
+      encoded = _c.detail?.polyline;
+    } else if (_c.step == RideStep.ride) {
       // The driver's route to the pick-up, nothing while waiting, then the ride.
       encoded = t?.status == 'arrived' ? null : (t?.status == 'accepted' || t?.status == 'in_progress' ? (t?.live?.route ?? t?.polyline) : t?.polyline);
     } else {
@@ -231,6 +243,9 @@ class _RideScreenState extends State<RideScreen> with SingleTickerProviderStateM
       case RideStep.options:
       case RideStep.history:
         _c.backToHome();
+        break;
+      case RideStep.detail:
+        _c.showHistory(true);
         break;
       case RideStep.mapPick:
         _c.destination != null && _c.pickup != null ? _c.quote() : _c.backToHome();

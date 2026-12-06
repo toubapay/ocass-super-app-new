@@ -213,8 +213,14 @@ class RideTrip {
   final String? otp;
   final RideDriver? driver;
   final int? riderRating;
+  final String? riderComment;
   final DateTime? createdAt;
   final DateTime? acceptedAt;
+  final DateTime? arrivedAt;
+  final DateTime? startedAt;
+  final DateTime? completedAt;
+  final DateTime? cancelledAt;
+  final String? cancelledBy;
   final RideLive? live;
   final int unreadMessages;
   final bool chatOpen;
@@ -239,6 +245,12 @@ class RideTrip {
         riderRating = j['rider_rating'] == null ? null : _i(j['rider_rating']),
         createdAt = DateTime.tryParse('${j['created_at']}')?.toLocal(),
         acceptedAt = DateTime.tryParse('${j['accepted_at']}')?.toLocal(),
+        riderComment = j['rider_comment']?.toString(),
+        arrivedAt = DateTime.tryParse('${j['arrived_at']}')?.toLocal(),
+        startedAt = DateTime.tryParse('${j['started_at']}')?.toLocal(),
+        completedAt = DateTime.tryParse('${j['completed_at']}')?.toLocal(),
+        cancelledAt = DateTime.tryParse('${j['cancelled_at']}')?.toLocal(),
+        cancelledBy = j['cancelled_by']?.toString(),
         live = j['live'] is Map ? RideLive.fromJson(_m(j['live'])) : null,
         unreadMessages = _i(j['unread_messages']),
         chatOpen = j['chat_open'] == true;
