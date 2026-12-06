@@ -15,6 +15,8 @@ import 'package:sixam_mart/helper/live_sync.dart';
 import 'package:sixam_mart/helper/price_converter.dart';
 import 'package:sixam_mart/helper/route_helper.dart';
 import 'package:sixam_mart/theme/light_theme.dart';
+import 'package:sixam_mart/features/voyage/voyage_reminders.dart';
+import 'package:sixam_mart/util/app_constants.dart';
 
 /// Je Voyage, customer side: trips between cities posted by Noor Pro
 /// drivers. Browse (the 5 latest trips, search by cities and date), book
@@ -431,6 +433,7 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
   Future<void> _load() async {
     if (_loggedIn) {
       VoyageApi.bookings().then((r) {
+        VoyageReminders.sync(List<Map>.from(r['upcoming'] ?? []));
         if (mounted) setState(() => _mine = Map.from(r));
       }).catchError((_) {});
     }
@@ -475,6 +478,42 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
     _load();
   }
 
+  /// An active booking: route, departure, meeting point, phone reminders.
+  Widget _resaCard(Map b, VoidCallback onTap) {
+    final t = Map.from(b['trip'] ?? {});
+    final place = (t['meeting_point'] ?? '').toString().isNotEmpty ? t['meeting_point'] : 'Départ de ${t['origin']?['name'] ?? ''}';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _card(
+        onTap: onTap,
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('${t['origin']?['name']} → ${t['destination']?['name']}', style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800))),
+            _Chip('confirmed'),
+          ]),
+          const SizedBox(height: 6),
+          Row(children: [
+            const Icon(Icons.event_outlined, size: 17),
+            const SizedBox(width: 6),
+            Text('${voyageDay(t['departure_date'])} · ${voyageTime(t['departure_time'])}', style: const TextStyle(fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 4),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.place_outlined, size: 17, color: NoorTheme.muted),
+            const SizedBox(width: 6),
+            Expanded(child: Text('$place · ${b['seats']} place(s)', style: const TextStyle(color: NoorTheme.muted))),
+          ]),
+          const SizedBox(height: 6),
+          const Row(children: [
+            Icon(Icons.notifications_active_outlined, size: 16, color: _teal),
+            SizedBox(width: 6),
+            Expanded(child: Text('Rappels sur ton téléphone 12 h et 1 h avant le départ', style: TextStyle(color: _teal, fontSize: 12.5, fontWeight: FontWeight.w600))),
+          ]),
+        ]),
+      ),
+    );
+  }
+
   /// My trips at the top: follow one on the road live, the next departure,
   /// a trip to rate, and the history.
   List<Widget> _myVoyages() {
@@ -482,7 +521,7 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
     final past = List<Map>.from(_mine!['past'] ?? []);
     bool onRoad(Map b) => ['boarding', 'in_progress'].contains(b['trip']?['status']);
     final live = upcoming.where(onRoad).toList();
-    final next = upcoming.where((b) => !onRoad(b)).firstOrNull;
+    final booked = upcoming.where((b) => !onRoad(b)).toList();
     final toRate = past.where((b) => b['can_rate'] == true).firstOrNull;
     String route(Map b) => '${b['trip']?['origin']?['name']} → ${b['trip']?['destination']?['name']}';
     Widget item(IconData icon, String title, String sub, VoidCallback onTap, {Color? bg, Color fg = Colors.black87, Color? border}) => Padding(
@@ -515,9 +554,13 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
       for (final b in live)
         item(Icons.navigation_rounded, b['trip']?['status'] == 'boarding' ? 'Embarquement en cours' : 'En route vers ${b['trip']?['destination']?['name']}',
             'Suivre le trajet en direct', () => openTrip(b), bg: _teal, fg: Colors.white, border: _teal),
-      if (next != null)
-        item(Icons.confirmation_number_outlined, 'Prochain voyage : ${route(next)}',
-            '${voyageDay(next['trip']?['departure_date'])} · ${voyageTime(next['trip']?['departure_time'])} · ${next['seats']} place(s)', () => openTrip(next)),
+      if (booked.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8, top: 2),
+          child: Text('Mes réservations (${booked.length})', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+        ),
+        for (final b in booked) _resaCard(b, () => openTrip(b)),
+      ],
       if (toRate != null)
         item(Icons.star_rounded, 'Note ton voyage ${route(toRate)}', 'Ton avis aide les autres voyageurs', () => openTrip(toRate),
             bg: const Color(0xFFFFFAF0), fg: const Color(0xFF8A6508), border: const Color(0xFFF5D77A)),
@@ -886,6 +929,20 @@ class _VoyageTripScreenState extends State<VoyageTripScreen> {
               Text('${mine['seats']} place(s) · ${_money(mine['total'])} · '
                   '${mine['payment_method'] == 'cash' ? 'espèces, à payer au chauffeur' : mine['payment_status'] == 'refunded' ? 'remboursé' : 'payé par portefeuille'}'),
               Text('Référence ${mine['reference']}', style: const TextStyle(color: NoorTheme.muted, fontSize: 12.5)),
+              if (mine['status'] == 'confirmed' && ['scheduled', 'full'].contains(t['status'])) ...[
+                const SizedBox(height: 10),
+                const Row(children: [
+                  Icon(Icons.notifications_active_outlined, size: 17, color: _teal),
+                  SizedBox(width: 6),
+                  Expanded(child: Text('Rappels programmés sur ton téléphone 12 h et 1 h avant le départ.', style: TextStyle(color: _teal, fontSize: 13, fontWeight: FontWeight.w600))),
+                ]),
+                if (mine['calendar_url'] != null)
+                  TextButton.icon(
+                    onPressed: () => launchUrl(Uri.parse('${AppConstants.baseUrl}${mine['calendar_url']}'), mode: LaunchMode.externalApplication),
+                    icon: const Icon(Icons.event_available_outlined, size: 18),
+                    label: const Text('Ajouter aussi à mon agenda'),
+                  ),
+              ],
               if (mine['can_chat'] == true) ...[
                 const SizedBox(height: 10),
                 VoyageChatButton(booking: mine, onBack: _load),
@@ -1050,6 +1107,7 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
         _upcoming = List<Map>.from(r['upcoming'] ?? []);
         _past = List<Map>.from(r['past'] ?? []);
         _stats = Map.from(r['stats'] ?? {});
+        VoyageReminders.sync(_upcoming!);
         // Nothing upcoming: open the history directly.
         if (!_picked && _upcoming!.isEmpty && _past.isNotEmpty) _history = true;
       });
@@ -1228,7 +1286,7 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(color: const Color(0xFFE9E9EE), borderRadius: BorderRadius.circular(14)),
                     child: Row(children: [
-                      _tab('À venir (${_upcoming!.length})', !_history, () => setState(() { _history = false; _picked = true; })),
+                      _tab('Mes réservations (${_upcoming!.length})', !_history, () => setState(() { _history = false; _picked = true; })),
                       _tab('Historique (${_past.length})', _history, () => setState(() { _history = true; _picked = true; })),
                     ]),
                   ),
