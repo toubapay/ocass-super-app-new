@@ -11,7 +11,7 @@ import 'package:sixam_mart/helper/address_helper.dart';
 
 /// Screens of the ride flow, as in Yango: home (where to?), choosing a point
 /// on the map, tariffs, the ongoing ride, and the ride history.
-enum RideStep { loading, home, mapPick, options, ride, history }
+enum RideStep { loading, home, mapPick, options, ride, history, detail }
 
 class RideController extends GetxController {
   final RideRepository _repo = RideRepository();
@@ -250,6 +250,48 @@ class RideController extends GetxController {
     step = show ? RideStep.history : RideStep.home;
     if (show) _loadHistory();
     update();
+  }
+
+  /// A past ride opened from "Mes courses".
+  RideTrip? detail;
+
+  /// "Mes courses": a ride in progress opens the ride screen, a past one its details.
+  Future<void> openHistoryTrip(RideTrip t) async {
+    if (t.isActive) {
+      _setTrip(t);
+      step = RideStep.ride;
+      update();
+      return;
+    }
+    detail = t;
+    step = RideStep.detail;
+    update();
+  }
+
+  Future<void> rateDetail(int stars, String comment) async {
+    final t = detail;
+    if (t == null || busy) return;
+    busy = true;
+    update();
+    final r = await _repo.rate(t.id, stars, comment);
+    busy = false;
+    if (r.statusCode == 200 && r.body is Map) {
+      detail = RideTrip.fromJson(Map<String, dynamic>.from(r.body));
+      _loadHistory();
+    } else {
+      showCustomSnackBar(_error(r));
+    }
+    update();
+  }
+
+  /// "Refaire cette course": the same destination, from where the customer is now.
+  void rideAgain() {
+    final d = detail?.destination;
+    if (d == null) return;
+    destination = d;
+    step = RideStep.home;
+    update();
+    if (pickup != null) quote();
   }
 
   void backToHome() {
