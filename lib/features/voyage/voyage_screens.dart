@@ -420,6 +420,7 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
   int? _to;
   DateTime? _date;
   Map? _booked;
+  Map? _mine; // my bookings: upcoming, past, stats
 
   @override
   void initState() {
@@ -428,6 +429,11 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
   }
 
   Future<void> _load() async {
+    if (_loggedIn) {
+      VoyageApi.bookings().then((r) {
+        if (mounted) setState(() => _mine = Map.from(r));
+      }).catchError((_) {});
+    }
     try {
       final c = await VoyageApi.config();
       final l = await VoyageApi.latest();
@@ -467,6 +473,61 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
   void _open(Map trip) async {
     await Get.to(() => VoyageTripScreen(tripId: _i(trip['id'])));
     _load();
+  }
+
+  /// My trips at the top: follow one on the road live, the next departure,
+  /// a trip to rate, and the history.
+  List<Widget> _myVoyages() {
+    final upcoming = List<Map>.from(_mine!['upcoming'] ?? []);
+    final past = List<Map>.from(_mine!['past'] ?? []);
+    bool onRoad(Map b) => ['boarding', 'in_progress'].contains(b['trip']?['status']);
+    final live = upcoming.where(onRoad).toList();
+    final next = upcoming.where((b) => !onRoad(b)).firstOrNull;
+    final toRate = past.where((b) => b['can_rate'] == true).firstOrNull;
+    String route(Map b) => '${b['trip']?['origin']?['name']} → ${b['trip']?['destination']?['name']}';
+    Widget item(IconData icon, String title, String sub, VoidCallback onTap, {Color? bg, Color fg = Colors.black87, Color? border}) => Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: bg ?? Colors.white,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: BorderSide(color: border ?? const Color(0xFFE5E5EA))),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                child: Row(children: [
+                  Icon(icon, color: fg),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(title, style: TextStyle(fontWeight: FontWeight.w800, color: fg)),
+                      Text(sub, style: TextStyle(fontSize: 13, color: fg.withValues(alpha: 0.75))),
+                    ]),
+                  ),
+                  Icon(Icons.chevron_right, color: fg),
+                ]),
+              ),
+            ),
+          ),
+        );
+    void openTrip(Map b) => _open(Map.from(b['trip'] ?? {}));
+    return [
+      for (final b in live)
+        item(Icons.navigation_rounded, b['trip']?['status'] == 'boarding' ? 'Embarquement en cours' : 'En route vers ${b['trip']?['destination']?['name']}',
+            'Suivre le trajet en direct', () => openTrip(b), bg: _teal, fg: Colors.white, border: _teal),
+      if (next != null)
+        item(Icons.confirmation_number_outlined, 'Prochain voyage : ${route(next)}',
+            '${voyageDay(next['trip']?['departure_date'])} · ${voyageTime(next['trip']?['departure_time'])} · ${next['seats']} place(s)', () => openTrip(next)),
+      if (toRate != null)
+        item(Icons.star_rounded, 'Note ton voyage ${route(toRate)}', 'Ton avis aide les autres voyageurs', () => openTrip(toRate),
+            bg: const Color(0xFFFFFAF0), fg: const Color(0xFF8A6508), border: const Color(0xFFF5D77A)),
+      if (past.isNotEmpty)
+        item(Icons.history_rounded, 'Historique de mes voyages', '${_mine!['stats']?['trips_done'] ?? 0} voyage(s) effectué(s)', () async {
+          await Get.to(() => const VoyageBookingsScreen(history: true));
+          _load();
+        }),
+      const SizedBox(height: 6),
+    ];
   }
 
   Widget _cityPicker(String hint, int? value, Color pin, ValueChanged<int?> onChanged) => Container(
@@ -513,6 +574,7 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
               child: ListView(padding: const EdgeInsets.all(16), children: [
                 // Je Voyage's slide show (admin: Module home slides manager).
                 NoorModuleSlides(moduleId: Get.find<SplashController>().voyageModule?.id, padding: const EdgeInsets.only(bottom: 14)),
+                if (_mine != null) ..._myVoyages(),
                 if (_config?['enabled'] == false)
                   const Padding(padding: EdgeInsets.only(bottom: 12), child: Text('Je Voyage est momentanément indisponible.', style: TextStyle(color: NoorTheme.danger))),
                 _card(
@@ -948,9 +1010,11 @@ class _VoyageTripScreenState extends State<VoyageTripScreen> {
   }
 }
 
-/// "Mes voyages": upcoming bookings, then past ones (rate the driver).
+/// "Mes voyages": upcoming trips (follow live) and the history of past trips
+/// (driver, vehicle, price, times, rating).
 class VoyageBookingsScreen extends StatefulWidget {
-  const VoyageBookingsScreen({super.key});
+  const VoyageBookingsScreen({super.key, this.history = false});
+  final bool history;
   @override
   State<VoyageBookingsScreen> createState() => _VoyageBookingsScreenState();
 }
@@ -958,11 +1022,15 @@ class VoyageBookingsScreen extends StatefulWidget {
 class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
   List<Map>? _upcoming;
   List<Map> _past = [];
+  Map _stats = {};
+  late bool _history = widget.history;
+  bool _picked = false;
   VoidCallback? _unlive;
 
   @override
   void initState() {
     super.initState();
+    _picked = widget.history;
     _load();
     // Live updates: boarding, departure, arrival, a driver's message.
     _unlive = LiveSync.instance.subscribe(_load);
@@ -981,6 +1049,9 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
       setState(() {
         _upcoming = List<Map>.from(r['upcoming'] ?? []);
         _past = List<Map>.from(r['past'] ?? []);
+        _stats = Map.from(r['stats'] ?? {});
+        // Nothing upcoming: open the history directly.
+        if (!_picked && _upcoming!.isEmpty && _past.isNotEmpty) _history = true;
       });
     } catch (e) {
       _toast(e);
@@ -988,16 +1059,24 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
     }
   }
 
-  Widget _row(Map b) {
+  Future<void> _openTrip(Map t) async {
+    await Get.to(() => VoyageTripScreen(tripId: _i(t['id'])));
+    _load();
+  }
+
+  static String _hour(dynamic iso) {
+    final d = DateTime.tryParse('${iso ?? ''}');
+    return d == null ? '' : DateFormat('HH:mm').format(d.toLocal());
+  }
+
+  Widget _upcomingRow(Map b) {
     final t = Map.from(b['trip'] ?? {});
     final shown = b['status'] == 'confirmed' ? t['status'] : b['status'];
+    final live = ['boarding', 'in_progress'].contains(t['status']);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: _card(
-        onTap: () async {
-          await Get.to(() => VoyageTripScreen(tripId: _i(t['id'])));
-          _load();
-        },
+        onTap: () => _openTrip(t),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Expanded(child: Text('${t['origin']?['name']} → ${t['destination']?['name']}', style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800))),
@@ -1006,22 +1085,17 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
           const SizedBox(height: 4),
           Text('${voyageDay(t['departure_date'])} · ${voyageTime(t['departure_time'])} · ${b['seats']} place(s) · ${_money(b['total'])}',
               style: const TextStyle(color: NoorTheme.muted)),
-          if (b['can_chat'] == true || b['can_rate'] == true || b['rating'] != null) ...[
+          if (live || b['can_chat'] == true) ...[
             const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              if (b['can_chat'] == true) VoyageChatButton(booking: b, onBack: _load, compact: true),
-              if (b['rating'] != null)
-                Text('Ta note : ${'★' * _i(b['rating'])}${'☆' * (5 - _i(b['rating']))}', style: const TextStyle(color: Color(0xFFF5B301), fontWeight: FontWeight.w700))
-              else if (b['can_rate'] == true)
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              if (live)
                 FilledButton.icon(
-                  onPressed: () async {
-                    await Get.to(() => VoyageTripScreen(tripId: _i(t['id'])));
-                    _load();
-                  },
-                  style: FilledButton.styleFrom(backgroundColor: NoorTheme.green, shape: const StadiumBorder(), visualDensity: VisualDensity.compact),
-                  icon: const Icon(Icons.star_rounded, size: 18),
-                  label: const Text('Noter mon voyage'),
+                  onPressed: () => _openTrip(t),
+                  style: FilledButton.styleFrom(backgroundColor: _teal, shape: const StadiumBorder(), visualDensity: VisualDensity.compact),
+                  icon: const Icon(Icons.navigation_rounded, size: 18),
+                  label: const Text('Suivre en direct'),
                 ),
+              if (b['can_chat'] == true) VoyageChatButton(booking: b, onBack: _load, compact: true),
             ]),
           ],
         ]),
@@ -1029,8 +1103,103 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
     );
   }
 
+  Widget _fact(String label, String value, {IconData? icon, bool bold = false}) => Padding(
+        padding: const EdgeInsets.only(top: 3),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (icon != null) ...[Icon(icon, size: 15, color: NoorTheme.muted), const SizedBox(width: 4)],
+          Text(label, style: const TextStyle(color: NoorTheme.muted, fontSize: 13.5)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(value, textAlign: TextAlign.right, style: TextStyle(fontSize: 13.5, fontWeight: bold ? FontWeight.w800 : FontWeight.w500))),
+        ]),
+      );
+
+  Widget _pastRow(Map b) {
+    final t = Map.from(b['trip'] ?? {});
+    final d = Map.from(t['driver'] ?? {});
+    final car = [d['vehicle_make'], d['vehicle_model'], d['vehicle_color']].where((e) => (e ?? '').toString().isNotEmpty).join(' ');
+    final vehicle = [car.isNotEmpty ? car : (t['vehicle'] ?? ''), d['plate_number'] ?? ''].where((e) => e.toString().isNotEmpty).join(' · ');
+    const pay = {'cash': 'Espèces', 'wallet': 'Portefeuille'};
+    const by = {'rider': 'par toi', 'driver': 'par le chauffeur', 'admin': 'par le service client', 'system': 'départ dépassé'};
+    final rating = b['rating'] == null ? 0 : _i(b['rating']);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: _card(
+        onTap: () => _openTrip(t),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text('${t['origin']?['name']} → ${t['destination']?['name']}', style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800))),
+            _Chip(b['status']),
+          ]),
+          const SizedBox(height: 4),
+          Text(
+            '${voyageDay(t['departure_date'])} · départ prévu ${voyageTime(t['departure_time'])}'
+            '${b['status'] == 'completed' && b['completed_at'] != null ? ' · arrivé à ${_hour(b['completed_at'])}' : ''}',
+            style: const TextStyle(color: NoorTheme.muted),
+          ),
+          const SizedBox(height: 6),
+          if ((d['name'] ?? '').toString().isNotEmpty)
+            _fact('Chauffeur', '${d['name']}${d['rating'] != null && _d(d['rating'])! > 0 ? ' · ★ ${_d(d['rating'])!.toStringAsFixed(1)}' : ''}', icon: Icons.person_outline),
+          if (vehicle.isNotEmpty) _fact('Véhicule', vehicle, icon: Icons.directions_car_outlined),
+          _fact('Places', '${b['seats']} × ${_money(b['price_per_seat'])}'),
+          _fact('Total', '${_money(b['total'])} · ${pay[b['payment_method']] ?? b['payment_method']}', bold: true),
+          if (b['boarded_at'] != null) _fact('Embarqué', _hour(b['boarded_at'])),
+          if (b['status'] == 'cancelled')
+            _fact('Annulé', '${by[b['cancelled_by']] ?? ''}${b['cancelled_at'] != null ? ' · ${DateFormat('dd/MM/yyyy').format(DateTime.parse(b['cancelled_at']).toLocal())}' : ''}'),
+          _fact('Réservation', '${b['reference'] ?? ''}'),
+          if (b['status'] == 'completed' || b['can_chat'] == true) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              if (rating > 0)
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Ta note : ${'★' * rating}${'☆' * (5 - rating)}', style: const TextStyle(color: Color(0xFFF5B301), fontWeight: FontWeight.w700)),
+                  if ((b['rating_comment'] ?? '').toString().isNotEmpty)
+                    Text('« ${b['rating_comment']} »', style: const TextStyle(color: NoorTheme.muted, fontStyle: FontStyle.italic, fontSize: 13)),
+                ])
+              else if (b['can_rate'] == true)
+                FilledButton.icon(
+                  onPressed: () => _openTrip(t),
+                  style: FilledButton.styleFrom(backgroundColor: NoorTheme.green, shape: const StadiumBorder(), visualDensity: VisualDensity.compact),
+                  icon: const Icon(Icons.star_rounded, size: 18),
+                  label: const Text('Noter le chauffeur'),
+                ),
+              if (b['can_chat'] == true) VoyageChatButton(booking: b, onBack: _load, compact: true),
+            ]),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  Widget _tab(String label, bool on, VoidCallback onTap) => Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: on ? Colors.white : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+              border: on ? const Border(bottom: BorderSide(color: Color(0xFFC9961A), width: 2.5)) : null,
+            ),
+            alignment: Alignment.center,
+            child: Text(label, style: TextStyle(fontWeight: FontWeight.w800, color: on ? NoorTheme.green : NoorTheme.muted)),
+          ),
+        ),
+      );
+
+  Widget _stat(String value, String label) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFE5E5EA))),
+          child: Column(children: [
+            Text(value, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+            Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, color: NoorTheme.muted)),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
+    final list = _history ? _past : (_upcoming ?? []);
     return Scaffold(
       backgroundColor: NoorTheme.bg,
       appBar: _appBar('Mes voyages'),
@@ -1053,17 +1222,40 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
                         child: const Text('Trouver un trajet'),
                       ),
                     ]),
+                  )
+                else ...[
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(color: const Color(0xFFE9E9EE), borderRadius: BorderRadius.circular(14)),
+                    child: Row(children: [
+                      _tab('À venir (${_upcoming!.length})', !_history, () => setState(() { _history = false; _picked = true; })),
+                      _tab('Historique (${_past.length})', _history, () => setState(() { _history = true; _picked = true; })),
+                    ]),
                   ),
-                if (_upcoming!.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 8), child: Text('À venir', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-                for (final b in _upcoming!) _row(b),
-                if (_past.isNotEmpty) const Padding(padding: EdgeInsets.only(bottom: 8, top: 8), child: Text('Passés', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-                for (final b in _past) _row(b),
+                  const SizedBox(height: 12),
+                  if (_history && _stats.isNotEmpty) ...[
+                    Row(children: [
+                      _stat('${_stats['trips_done'] ?? 0}', 'voyage(s) effectué(s)'),
+                      const SizedBox(width: 8),
+                      _stat(_money(_stats['spent']), 'dépensés'),
+                      const SizedBox(width: 8),
+                      _stat('${_stats['to_rate'] ?? 0}', 'à noter'),
+                    ]),
+                    const SizedBox(height: 12),
+                  ],
+                  if (list.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 24),
+                      child: Text(_history ? 'Pas encore de voyage passé.' : 'Aucun voyage à venir. Réserve ta place depuis Je Voyage.',
+                          textAlign: TextAlign.center, style: const TextStyle(color: NoorTheme.muted)),
+                    ),
+                  for (final b in list) _history ? _pastRow(b) : _upcomingRow(b),
+                ],
               ]),
             ),
     );
   }
 }
-
 
 // ------------------------------------------------------------------ live
 
