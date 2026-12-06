@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'dart:async';
 import 'dart:collection';
 
@@ -169,7 +170,7 @@ class OrderTrackingScreenState extends State<OrderTrackingScreen> with WidgetsBi
               MouseRegion(
                 onEnter: (event) => onEntered(true),
                 onExit: (event) => onEntered(false),
-                child: GoogleMap(
+                child: NoorGoogleMap(
                   initialCameraPosition: CameraPosition(target: LatLng(
                     double.parse(track.deliveryAddress!.latitude!), double.parse(track.deliveryAddress!.longitude!),
                   ), zoom: 16),

@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
@@ -273,7 +274,7 @@ class _SelectLocationViewWidgetState extends State<SelectLocationViewWidget> {
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(Dimensions.radiusDefault),
                 child: Stack(clipBehavior: Clip.none, children: [
-                  GoogleMap(
+                  NoorGoogleMap(
                     initialCameraPosition: CameraPosition(
                       target: LatLng(
                         double.parse(Get.find<SplashController>()

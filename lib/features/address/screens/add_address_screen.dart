@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'package:country_code_picker/country_code_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -173,7 +174,7 @@ class _AddAddressScreenState extends State<AddAddressScreen> {
                                       child: ClipRRect(
                                         borderRadius: BorderRadius.circular(Dimensions.radiusSmall),
                                         child: Stack(clipBehavior: Clip.none, children: [
-                                          GoogleMap(
+                                          NoorGoogleMap(
                                             initialCameraPosition: CameraPosition(target: _initialPosition, zoom: 16),
                                             minMaxZoomPreference: const MinMaxZoomPreference(0, 16),
                                             onTap: (latLng) {
@@ -480,7 +481,7 @@ class _AddAddressScreenState extends State<AddAddressScreen> {
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(Dimensions.radiusSmall),
                       child: Stack(clipBehavior: Clip.none, children: [
-                        GoogleMap(
+                        NoorGoogleMap(
                           initialCameraPosition: CameraPosition(target: _initialPosition, zoom: 16),
                           minMaxZoomPreference: const MinMaxZoomPreference(0, 16),
                           onTap: (latLng) {

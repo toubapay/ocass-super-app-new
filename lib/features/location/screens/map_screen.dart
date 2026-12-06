@@ -1,3 +1,4 @@
+import 'package:sixam_mart/common/widgets/noor_google_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:sixam_mart/common/controllers/theme_controller.dart';
 import 'package:sixam_mart/common/widgets/custom_snackbar.dart';
@@ -67,7 +68,7 @@ class MapScreenState extends State<MapScreen> {
                 MouseRegion(
                   onEnter: (event) => onEntered(true),
                   onExit: (event) => onEntered(false),
-                  child: GoogleMap(
+                  child: NoorGoogleMap(
                     initialCameraPosition: CameraPosition(target: _latLng, zoom: 16),
                     minMaxZoomPreference: const MinMaxZoomPreference(0, 16),
                     zoomGesturesEnabled: true,
