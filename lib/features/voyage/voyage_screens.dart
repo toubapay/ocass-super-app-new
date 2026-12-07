@@ -564,11 +564,28 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
       if (toRate != null)
         item(Icons.star_rounded, 'Note ton voyage ${route(toRate)}', 'Ton avis aide les autres voyageurs', () => openTrip(toRate),
             bg: const Color(0xFFFFFAF0), fg: const Color(0xFF8A6508), border: const Color(0xFFF5D77A)),
-      if (past.isNotEmpty)
-        item(Icons.history_rounded, 'Historique de mes voyages', '${_mine!['stats']?['trips_done'] ?? 0} voyage(s) effectué(s)', () async {
-          await Get.to(() => const VoyageBookingsScreen(history: true));
-          _load();
-        }),
+      if (past.isNotEmpty) ...[
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8, top: 4),
+          child: Row(children: [
+            const Expanded(child: Text('Mes voyages passés', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+            TextButton(
+              onPressed: () async {
+                await Get.to(() => const VoyageBookingsScreen(history: true));
+                _load();
+              },
+              child: Text('Tout voir (${past.length})'),
+            ),
+          ]),
+        ),
+        for (final b in past.take(3))
+          item(
+            b['status'] == 'completed' ? Icons.check_circle_outline : b['status'] == 'cancelled' ? Icons.cancel_outlined : Icons.history_rounded,
+            route(b),
+            '${voyageDay(b['trip']?['departure_date'])} · ${voyageTime(b['trip']?['departure_time'])} · ${_statusLabels[b['status']] ?? b['status']} · ${_money(b['total'])}',
+            () => openTrip(b),
+          ),
+      ],
       const SizedBox(height: 6),
     ];
   }

@@ -1,3 +1,4 @@
+import 'package:sixam_mart/features/voyage/voyage_screens.dart';
 import 'package:sixam_mart/features/auth/pin_auth.dart';
 import 'package:demandium/feature/auth/controller/auth_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -335,6 +336,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               height: isLoggedIn
                                   ? Dimensions.paddingSizeSmall
                                   : 0),
+                          // Je Voyage: the history of the customer's trips.
+                          if (isLoggedIn) ...[
+                            ProfileButtonWidget(
+                              icon: Icons.history,
+                              title: 'Mes voyages passés',
+                              onTap: () => Get.to(() => const VoyageBookingsScreen(history: true)),
+                            ),
+                            const SizedBox(height: Dimensions.paddingSizeSmall),
+                          ],
                           // Noor: sign-in PIN (number + 4 digits, no SMS).
                           if (isLoggedIn) ...[
                             ProfileButtonWidget(
