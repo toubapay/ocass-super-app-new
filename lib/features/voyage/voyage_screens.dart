@@ -564,28 +564,6 @@ class _VoyageHomeScreenState extends State<VoyageHomeScreen> {
       if (toRate != null)
         item(Icons.star_rounded, 'Note ton voyage ${route(toRate)}', 'Ton avis aide les autres voyageurs', () => openTrip(toRate),
             bg: const Color(0xFFFFFAF0), fg: const Color(0xFF8A6508), border: const Color(0xFFF5D77A)),
-      if (past.isNotEmpty) ...[
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8, top: 4),
-          child: Row(children: [
-            const Expanded(child: Text('Mes voyages passés', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
-            TextButton(
-              onPressed: () async {
-                await Get.to(() => const VoyageBookingsScreen(history: true));
-                _load();
-              },
-              child: Text('Tout voir (${past.length})'),
-            ),
-          ]),
-        ),
-        for (final b in past.take(3))
-          item(
-            b['status'] == 'completed' ? Icons.check_circle_outline : b['status'] == 'cancelled' ? Icons.cancel_outlined : Icons.history_rounded,
-            route(b),
-            '${voyageDay(b['trip']?['departure_date'])} · ${voyageTime(b['trip']?['departure_time'])} · ${_statusLabels[b['status']] ?? b['status']} · ${_money(b['total'])}',
-            () => openTrip(b),
-          ),
-      ],
       const SizedBox(height: 6),
     ];
   }
@@ -1098,13 +1076,11 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
   List<Map> _past = [];
   Map _stats = {};
   late bool _history = widget.history;
-  bool _picked = false;
   VoidCallback? _unlive;
 
   @override
   void initState() {
     super.initState();
-    _picked = widget.history;
     _load();
     // Live updates: boarding, departure, arrival, a driver's message.
     _unlive = LiveSync.instance.subscribe(_load);
@@ -1125,8 +1101,6 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
         _past = List<Map>.from(r['past'] ?? []);
         _stats = Map.from(r['stats'] ?? {});
         VoyageReminders.sync(_upcoming!);
-        // Nothing upcoming: open the history directly.
-        if (!_picked && _upcoming!.isEmpty && _past.isNotEmpty) _history = true;
       });
     } catch (e) {
       _toast(e);
@@ -1303,8 +1277,8 @@ class _VoyageBookingsScreenState extends State<VoyageBookingsScreen> {
                     padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(color: const Color(0xFFE9E9EE), borderRadius: BorderRadius.circular(14)),
                     child: Row(children: [
-                      _tab('Mes réservations (${_upcoming!.length})', !_history, () => setState(() { _history = false; _picked = true; })),
-                      _tab('Historique (${_past.length})', _history, () => setState(() { _history = true; _picked = true; })),
+                      _tab('Mes réservations (${_upcoming!.length})', !_history, () => setState(() => _history = false)),
+                      _tab('Voyages passés (${_past.length})', _history, () => setState(() => _history = true)),
                     ]),
                   ),
                   const SizedBox(height: 12),
