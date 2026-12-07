@@ -1,3 +1,4 @@
+import 'package:sixam_mart/features/voyage/voyage_screens.dart';
 import 'package:demandium/feature/auth/controller/auth_controller.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
@@ -247,6 +248,12 @@ class _MenuScreenState extends State<MenuScreen> {
                       title: 'my_address'.tr,
                       onTap: () => Get.toNamed(RouteHelper.getAddressRoute()),
                     ),
+                    if (Get.find<AuthController>().isLoggedIn())
+                      _buildMenuItem(
+                        icon: Icons.history,
+                        title: 'Mes voyages passés',
+                        onTap: () => Get.to(() => const VoyageBookingsScreen(history: true)),
+                      ),
                     _buildMenuItem(
                       icon: Icons.language,
                       title: 'language'.tr,
